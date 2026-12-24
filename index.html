@@ -60,6 +60,10 @@ input::placeholder,textarea::placeholder{color:#8a968d;font-size:11px}.form-grou
 .contact-float{position:fixed;right:24px;bottom:26px;z-index:900}.contact-trigger{display:flex;align-items:center;gap:8px;background:#fff;color:var(--primary);padding:12px 16px;border:1px solid var(--border-strong);border-radius:30px;box-shadow:0 4px 16px #2339230c;font-size:12px;font-weight:550;touch-action:manipulation}.contact-trigger svg{width:17px;height:17px}.contact-trigger:hover{background:var(--primary-light)}
 .contact-card{position:absolute;right:0;bottom:58px;width:225px;padding:14px;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 32px #23392316;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .18s,transform .18s,visibility .18s}.contact-float:hover .contact-card,.contact-float:focus-within .contact-card{opacity:1;visibility:visible;transform:none}.contact-card img{width:100%;height:auto;border-radius:8px}.contact-card p{font-size:11px;color:var(--text-secondary);text-align:center;margin-top:8px}
 .modal-mask{position:fixed;inset:0;z-index:1000;background:#1c2d2473;display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)}.modal{background:#fff;width:100%;max-width:440px;max-height:calc(100dvh - 40px);overflow:auto;padding:30px;border-radius:20px;text-align:center;box-shadow:0 24px 80px #10291d33}.modal h2{font-size:20px;font-weight:600;margin-bottom:16px}.modal>p{font-size:12px;color:var(--text-secondary);margin-bottom:15px}.modal .pay-amount strong{font-size:29px;color:var(--primary);font-weight:600}.modal .pay-tip{font-size:12px;color:var(--text-secondary);margin:12px 0 16px}.modal .pay-countdown{padding:9px;background:var(--warning-light);border-radius:8px;font-size:12px;color:var(--warning);margin-bottom:16px}.modal img.qr{display:block;margin:0 auto;width:min(240px,100%);height:auto;aspect-ratio:1;border:1px solid var(--border);padding:8px;border-radius:12px}.modal .pay-status{font-size:12px;line-height:1.8;margin-top:14px;color:var(--text-secondary)}.pay-actions{display:flex;justify-content:center;gap:8px}.modal .modal-close{border:1px solid var(--border-strong);background:#fff;border-radius:8px;font-size:11px;padding:9px 14px;margin:12px 3px 0}.modal .modal-btn{width:100%;border:0;border-radius:9px;background:var(--primary);color:#fff;font-size:13px;padding:13px;margin-top:8px}.modal input,.modal textarea{margin-bottom:13px}.modal label{display:block;font-size:12px;text-align:left;margin-bottom:6px}.modal input.code-input{font-size:22px;letter-spacing:9px;text-align:center}.modal textarea.token-input{min-height:150px;font-family:monospace}.contact-modal-qr{max-width:100%;width:300px;max-height:60vh;object-fit:contain;border-radius:12px}
+#giftNotice{margin:auto;border:0;width:min(420px,calc(100% - 32px));color:var(--text);text-align:left}
+#giftNotice::backdrop{background:#1c2d2473;backdrop-filter:blur(4px)}
+#giftNotice p{font-size:14px;line-height:1.8;overflow-wrap:anywhere;white-space:pre-line}
+#giftNoticePaid{background:var(--warning-light);color:#785313;padding:12px;border-radius:9px}
 .credential-modal-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;text-align:left}.modal .credential-modal-header h2{margin:0;min-width:0}.modal .modal-dismiss{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--text-secondary);font-size:26px;line-height:1}.modal .modal-dismiss:hover{background:var(--primary-light);color:var(--primary);border-color:var(--border-strong)}
 #toast-wrap{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:2000;display:flex;align-items:center;flex-direction:column;gap:10px;pointer-events:none}.toast{max-width:90vw;background:#273e30;color:#fff;padding:11px 20px;font-size:12px;border-radius:10px;box-shadow:0 6px 24px #19332122;animation:toastIn .2s ease,toastOut .2s ease 2.45s forwards}.toast.error{background:#a24d45}.toast.success{background:#2a6747}@keyframes toastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}@keyframes toastOut{to{opacity:0;transform:translateY(-8px)}}
 ::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-thumb{background:#cbd6c6;border-radius:4px}::-webkit-scrollbar-track{background:transparent}
@@ -114,6 +118,16 @@ input::placeholder,textarea::placeholder{color:#8a968d;font-size:11px}.form-grou
         <button class="modal-close" onclick="closeContactModal()">关闭</button>
     </div>
 </div>
+
+<dialog id="giftNotice" class="modal" role="alertdialog" aria-labelledby="giftNoticeTitle" aria-describedby="giftNoticeMessage">
+    <div class="credential-modal-header">
+        <h2 id="giftNoticeTitle">礼品卡下单提示</h2>
+        <button type="button" class="modal-dismiss" aria-label="关闭提示" onclick="this.closest('dialog').close()"><span aria-hidden="true">×</span></button>
+    </div>
+    <p id="giftNoticeMessage"></p>
+    <p id="giftNoticePaid" hidden>这笔订单已付款，请勿重复下单或付款。请在「我的订单」中保留订单号，联系客服核对。</p>
+    <button type="button" class="modal-btn" autofocus onclick="this.closest('dialog').close()">我知道了</button>
+</dialog>
 
 <div class="container">
     <div class="store-heading" id="shop"><div><h2>挑选你的数字好物</h2><p>选好所需服务，接下来交给我们。</p></div><a href="#orders">我的订单 ↗</a></div>
@@ -483,6 +497,25 @@ document.querySelectorAll('.tab').forEach(tab => {
 });
 
 // ===== 礼品卡 =====
+function showGiftNotice(message, paid = false) {
+    const dialog = document.getElementById('giftNotice');
+    document.getElementById('giftNoticeTitle').textContent = paid ? '礼品卡已付款，待核对' : '礼品卡暂时无法下单';
+    document.getElementById('giftNoticeMessage').textContent = message;
+    document.getElementById('giftNoticePaid').hidden = !paid;
+    dialog.setAttribute('aria-describedby', paid ? 'giftNoticeMessage giftNoticePaid' : 'giftNoticeMessage');
+    if (typeof dialog.showModal !== 'function') {
+        window.alert(message + (paid ? '\n\n' + document.getElementById('giftNoticePaid').textContent : ''));
+        return;
+    }
+    if (!dialog.open) dialog.showModal();
+}
+
+function showGiftCheckoutError(result) {
+    if (result.code !== 1020 && result.code !== 1021) return false;
+    showGiftNotice(result.msg || '暂时无法确认礼品卡下单状态，请稍后重试。');
+    return true;
+}
+
 async function loadProducts() {
     try {
         const r = await fetch('/api/products');
@@ -633,7 +666,7 @@ document.getElementById('submitBtn').onclick = async () => {
             document.getElementById('account').value = '';
             document.getElementById('password').value = '';
             showPayDialog(d.data, 'giftcard');
-        } else {
+        } else if (!showGiftCheckoutError(d)) {
             showToast('下单失败: ' + d.msg, 'error');
         }
     } catch (e) {
@@ -740,7 +773,8 @@ document.getElementById('aiSubmitBtn').onclick = async () => {
 function showPayDialog(data, type) {
     closePayDialog();
     if (data.paid) {
-        showToast('该订单已付款，请查看订单进度');
+        if (type === 'giftcard' && data.gift_notice) showGiftNotice(data.gift_notice, true);
+        else showToast('该订单已付款，请查看订单进度');
         loadOrders();
         return;
     }
@@ -796,7 +830,11 @@ function showPayDialog(data, type) {
         try {
             const d = await orderPost(checkUrl, data.id);
             if (context.stopped) return;
-            if (d.code === 0 && (d.data.processing || d.data.review_required)) {
+            if (type === 'giftcard' && d.code === 0 && d.data.paid && d.data.gift_notice) {
+                closePayDialog();
+                showGiftNotice(d.data.gift_notice, true);
+                loadOrders();
+            } else if (d.code === 0 && (d.data.processing || d.data.review_required)) {
                 if (status) status.textContent = d.data.status_text || '已付款，正在处理';
             } else if (d.code === 0 && d.data.paid) {
                 clearInterval(window.payPollTimer);
@@ -977,6 +1015,7 @@ function showAccountDialog(id) {
 async function resumePayment(order) {
     try {
         const result = await orderPost('/api/payment-info', order.id);
+        if (order.order_type === 'gift_card' && showGiftCheckoutError(result)) return;
         if (result.code !== 0) throw new Error(result.msg);
         showPayDialog(result.data, result.data.type);
     } catch (error) { showToast(error.message, 'error'); loadOrders(); }
@@ -987,7 +1026,11 @@ async function recheckOrder(order) {
         const path = order.order_type === 'ai_membership' ? '/api/check-ai-recharge' : '/api/check-recharge';
         const result = await orderPost(path, order.id);
         if (result.code !== 0) throw new Error(result.msg);
-        showToast(result.data.status_text || '检查完成');
+        if (order.order_type === 'gift_card' && result.data.paid && result.data.gift_notice) {
+            showGiftNotice(result.data.gift_notice, true);
+        } else {
+            showToast(result.data.status_text || '检查完成');
+        }
         await loadOrders();
     } catch (error) { showToast(error.message, 'error'); }
 }
@@ -1019,7 +1062,10 @@ async function loadOrders() {
             box.append(title, element('div', info), action('复制全部信息', () => copyText(info)),
                 action('保存恢复链接', () => copyRecoveryLink(order.id)));
             if (order.fail_reason) box.append(element('div', order.fail_reason, 'order-error'));
-            if (order.review_required) box.append(element('p', '处理结果待核对，请联系客服；系统不会自动重复下单。'));
+            if (order.gift_notice) {
+                box.append(action('查看下单提示', () => showGiftNotice(order.gift_notice, true)));
+                box.append(element('p', '已付款，请勿重复下单或付款。请保留订单号，联系客服核对。'));
+            } else if (order.review_required) box.append(element('p', '处理结果待核对，请联系客服；系统不会自动重复下单。'));
             else {
                 if (order.need_account) box.append(action('提交 Apple ID', () => showAccountDialog(order.id)));
                 if (order.need_token) box.append(action('提交账号信息', () => showAiTokenDialog(order.id, order.ai_provider_code)));

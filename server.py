@@ -264,6 +264,8 @@ def upstream_api(path, method="GET", body=None, auth=True, timeout=None):
         # A valid JSON body does not prove a failed write was never executed.
         # Never replay the request here or reopen submission after a 5xx.
         if 500 <= e.code <= 599:
+            # Keep the business code for known notices, never for retry decisions.
+            result["business_code"] = result.get("code")
             result["code"] = e.code
             result["ambiguous"] = True
         elif result.get("code") == 0:
@@ -394,6 +396,43 @@ def pick_channel_level(detail):
         if lv in levels:
             return lv
     return None
+
+
+class GiftCheckoutError(ValueError):
+    """Only the two documented gift checkout notices are customer-facing."""
+    def __init__(self, code, message=None):
+        self.code = code
+        self.http_status = 409 if code == 1020 else 503
+        default = ("当前礼品卡充值通道暂时异常，正在紧急处理中，请稍后再试。给您带来的不便，敬请谅解。"
+                   if code == 1020 else "暂时无法确认礼品卡下单状态，请稍后重试。")
+        text = message.strip()[:500] if isinstance(message, str) else ""
+        super().__init__(text if text and not re.search(r"[\ud800-\udfff]", text) else default)
+
+    @classmethod
+    def from_response(cls, result):
+        code = result.get("code")
+        if code == 503 and result.get("business_code") == 1021:
+            code = 1021
+        if code in (1020, 1021):
+            return cls(code, result.get("msg"))
+        return None
+
+
+def ensure_gift_available():
+    """Fail closed before offering payment. Never cache an 'open' result."""
+    try:
+        result = upstream_api("/orders/gift-availability", timeout=5)
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise GiftCheckoutError(1021) from None
+    if not isinstance(result, dict):
+        raise GiftCheckoutError(1021)
+    if type(result.get("code")) is not int or result["code"] != 0:
+        raise (GiftCheckoutError.from_response(result) or GiftCheckoutError(1021))
+    data = result.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("paused"), bool):
+        raise GiftCheckoutError(1021)
+    if data["paused"]:
+        raise GiftCheckoutError(1020, data.get("message"))
 
 
 def create_order(product_id, amount, quantity, channel_level):
@@ -532,6 +571,15 @@ def positive_id(value):
     return int(value)
 
 
+def gift_review_notice(order):
+    # Only a paid gift order stopped during dispatch can carry this notice.
+    if (order.get("order_type") == "gift_card" and order.get("payment_verified")
+            and order.get("fulfillment_state") == "review" and not order.get("upstream_order_id")
+            and order.get("fail_reason")):
+        return {"gift_notice": order["fail_reason"]}
+    return {}
+
+
 def order_flags(order):
     state = order.get("fulfillment_state", "pending")
     cred = order.get("credential_state", "pending")
@@ -541,6 +589,7 @@ def order_flags(order):
     return {
         "paid": paid, "processing": state == "dispatching" or (paid and state == "pending") or cred == "submitting",
         "review_required": review,
+        **gift_review_notice(order),
         "need_account": waiting and order["order_type"] == "gift_card",
         "need_token": waiting and order["order_type"] == "ai_membership",
         "need_2fa": bool(order.get("need_2fa")) and order.get("twofa_state", "idle") == "idle" and order["status"] not in (4,5,6,7) and not review,
@@ -571,10 +620,13 @@ def cleanup_secrets():
                 ORDER_SECRETS.pop(oid, None)
 
 
-def mark_review(oid):
+def mark_review(oid, notice=None):
+    status = "下单结果待核对，请联系客服"
+    if notice:
+        status = "已付款，礼品卡暂停下单" if notice.code == 1020 else "已付款，礼品卡下单状态待核对"
     with database() as db:
-        db.execute("UPDATE orders SET fulfillment_state='review', status_text='下单结果待核对，请联系客服', updated_at=? WHERE id=? AND fulfillment_state='dispatching'",
-                   (datetime.now().isoformat(), oid))
+        db.execute("UPDATE orders SET fulfillment_state='review', status_text=?, fail_reason=COALESCE(?,fail_reason), updated_at=? WHERE id=? AND fulfillment_state='dispatching'",
+                   (status, str(notice) if notice else None, datetime.now().isoformat(), oid))
     pop_secret(oid)
 
 
@@ -651,7 +703,8 @@ def fulfill_order(oid):
     try:
         result = create_ai_order(order["product_id"]) if ai else create_order(order["product_id"], order["amount"], order["quantity"], order["channel_level"])
         if result.get("code") != 0:
-            mark_review(oid)
+            # The customer has already paid the wallet. Do not retry this POST.
+            mark_review(oid, None if ai else GiftCheckoutError.from_response(result))
             return read_order(oid)
         upstream_oid = positive_id(result["data"]["id"])
         # Persist the upstream identity before submitting any credential.
@@ -888,6 +941,21 @@ def checkout_identity(body, ai, key):
     return digest, fingerprint, token
 
 
+def check_payment_availability(order):
+    """Recheck before redisplaying an existing gift QR, not before verifying payment."""
+    if order.get("order_type") != "gift_card" or order["payment_verified"]:
+        return order
+    try:
+        ensure_gift_available()
+    except GiftCheckoutError:
+        # A payment confirmed during the GET takes precedence over a preflight notice.
+        current = read_order(order["id"])
+        if not current["payment_verified"]:
+            raise
+        return current
+    return read_order(order["id"])
+
+
 def replay_checkout(request, fingerprint, token):
     if request["fingerprint"] != fingerprint:
         raise CheckoutConflictError("同一下单凭证对应的商品或面值已改变")
@@ -896,9 +964,12 @@ def replay_checkout(request, fingerprint, token):
     order = read_order(request["order_id"])
     if not order or not order_access_allowed(order, token):
         raise CheckoutConflictError("订单记录待核对，请联系客服")
+    order = check_payment_availability(order)
+    paid = bool(order["payment_verified"])
+    hide_qr = paid and order.get("order_type") == "gift_card"
     return {"id": order["id"], "order_no": order["order_no"], "sell_price": order["sell_price"],
-            "qr_code": payment_qr(order["qr_payload"]), "recharge_id": order["recharge_id"], "access_token": token,
-            "paid": bool(order["payment_verified"])}
+            "qr_code": None if hide_qr else payment_qr(order["qr_payload"]), "recharge_id": order["recharge_id"], "access_token": token,
+            "paid": paid, **gift_review_notice(order)}
 
 
 def create_local_order(body, ai=False, request_key=None):
@@ -941,6 +1012,8 @@ def create_local_order(body, ai=False, request_key=None):
         sell = sale_price(cost, PROFIT)
         if body.get("account") or body.get("password"):
             credentials = validate_account(body.get("account"), body.get("password"))
+        # A blocked preflight must not consume the idempotency key or create a QR.
+        ensure_gift_available()
     if identity:
         with database() as db:
             claimed = db.execute("INSERT OR IGNORE INTO checkout_requests(key_hash,fingerprint,state,created_at) VALUES(?,?,'creating',?)",
@@ -1172,6 +1245,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/submit-2fa":
                 order = deliver_2fa(order, body.get("code"))
             elif path == "/api/payment-info":
+                order = check_payment_availability(order)
                 if order["payment_verified"]:
                     raise ValueError("订单已付款，请查看处理状态")
                 if not order.get("qr_payload"):
@@ -1181,6 +1255,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"code": 0, "data": order_flags(order)})
         except PermissionError:
             self.send_json({"code": 404, "msg": "订单不存在"}, 404)
+        except GiftCheckoutError as exc:
+            self.send_json({"code": exc.code, "msg": str(exc)}, exc.http_status)
         except CheckoutConflictError as exc:
             self.send_json({"code": 409, "msg": str(exc)}, 409)
         except RechargeAlreadyBoundError as exc:

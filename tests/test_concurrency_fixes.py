@@ -29,6 +29,7 @@ def process_probe(source, dbfile, kind, barrier, entered, release, output):
     m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     m.DB_FILE=dbfile
     m.get_product_detail=lambda _:DETAIL
+    m.ensure_gift_available=lambda:None
     m.payment_qr=lambda _: 'fixture-qr'
     def external(value):
         output.put(('call',kind)); entered.set()
@@ -57,6 +58,7 @@ class ConcurrencyFixTest(unittest.TestCase):
             self.stack.enter_context(patch.object(server,key,value))
         self.stack.enter_context(patch.object(server.urllib.request,'urlopen',side_effect=AssertionError('network blocked')))
         self.stack.enter_context(patch.object(server,'get_product_detail',return_value=DETAIL))
+        self.stack.enter_context(patch.object(server,'ensure_gift_available'))
         self.stack.enter_context(patch.object(server,'get_ai_plans',return_value=PLANS))
         self.stack.enter_context(patch.object(server,'payment_qr',return_value='fixture-qr'))
         ids=itertools.count(501)

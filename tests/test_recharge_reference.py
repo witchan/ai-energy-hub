@@ -34,6 +34,7 @@ class RechargeReferenceTest(unittest.TestCase):
         plans = {"code": 0, "data": {"plans": [{"id": 9, "name": "fixture AI", "enabled": True,
                  "available_stock": 0, "price_rmb": "10.25"}]}}
         self.stack.enter_context(patch.object(server, "get_product_detail", return_value=detail))
+        self.stack.enter_context(patch.object(server, "ensure_gift_available"))
         self.stack.enter_context(patch.object(server, "get_ai_plans", return_value=plans))
         self.stack.enter_context(patch.object(server, "payment_qr", return_value="fixture-qr"))
         self.recharge = self.stack.enter_context(patch.object(server, "create_recharge", return_value=recharge_result()))

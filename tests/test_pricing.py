@@ -145,6 +145,7 @@ class PricingFlowTest(unittest.TestCase):
         self.stack.enter_context(patch.object(server, 'get_products', return_value=[self.detail]))
         self.country_rates = self.stack.enter_context(patch.object(server, 'get_country_rates', return_value={'美国': Decimal('6.674')}))
         self.stack.enter_context(patch.object(server, 'get_product_detail', return_value=self.detail))
+        self.stack.enter_context(patch.object(server, 'ensure_gift_available'))
         self.stack.enter_context(patch.object(server, 'get_ai_plans', return_value={'code': 0, 'data': {'plans': [self.plan]}}))
         ids = itertools.count(55)
         self.recharge = self.stack.enter_context(patch.object(server, 'create_recharge', side_effect=lambda amount: {

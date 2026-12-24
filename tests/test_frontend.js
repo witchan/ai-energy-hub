@@ -15,6 +15,8 @@ function setup(brokenStorage = false, storage = new Map()) {
         appendChild(child) { this.append(child); return child; }
         replaceChildren(...children) { this.children = children; }
         remove() { this.removed = true; }
+        showModal() { this.open = true; }
+        close() { this.open = false; }
         querySelectorAll() { return []; }
         querySelector() { return new Element('button'); }
         setAttribute(name, value) { this[name] = value; }
@@ -651,6 +653,88 @@ async function main() {
         assert.ok(markup.includes('&lt;img'));
         assert.ok(!markup.includes('<img'));
         assert.ok(!markup.includes('大额'));
+        tests++;
+    }
+    for (const code of [1020, 1021]) {
+        const {c,run,get,rendered} = setup();
+        const message = '临时维护 <strong>请稍后再试</strong>';
+        const keys = [];
+        c.fetch = async (_, options) => {
+            keys.push(options.headers['Idempotency-Key']);
+            return {json:async()=>({code,msg:message})};
+        };
+        run('products=[{id:9,name:"美国",amounts:[20],quotes:[{amount:20,sell_price:125}]}]; selectProduct(9)');
+        await get('submitBtn').onclick();
+        assert.equal(get('giftNotice').open, true);
+        assert.equal(get('giftNoticeMessage').textContent, message);
+        assert.equal(get('giftNoticePaid').hidden, true);
+        assert.equal(get('submitBtn').disabled, false);
+        assert.equal(run('activeOrders.length'), 0);
+        assert.ok(rendered.every(item => !item.includes(message) && !item.includes('id="payDialog"')));
+        get('giftNotice').close();
+        await get('submitBtn').onclick();
+        assert.equal(keys.length, 2);
+        assert.equal(keys[0], keys[1]);
+        tests++;
+    }
+    {
+        const {c,run,get} = setup();
+        run('rememberOrder({id:1,access_token:"fixture-token"})');
+        c.fetch = async () => ({json:async()=>({code:1020,msg:'通道暂停'})});
+        await run('resumePayment({id:1,order_type:"gift_card"})');
+        assert.equal(get('giftNoticeMessage').textContent, '通道暂停');
+        assert.equal(get('giftNotice').open, true);
+        assert.ok(!c.payContext);
+        tests++;
+    }
+    {
+        const {c,run,get} = setup();
+        let checks = 0;
+        c.fetch = async () => {
+            checks++;
+            return {json:async()=>({code:0,data:{paid:true,review_required:true,gift_notice:'付款后暂停'}})};
+        };
+        run('loadOrders=()=>{}; rememberOrder({id:1,access_token:"fixture-token"}); showPayDialog({id:1,sell_price:11},"giftcard")');
+        await c.retryPaymentCheck();
+        await c.retryPaymentCheck();
+        assert.equal(checks, 1);
+        assert.equal(get('payDialog').removed, true);
+        assert.equal(get('giftNotice').open, true);
+        assert.equal(get('giftNoticeMessage').textContent, '付款后暂停');
+        assert.equal(get('giftNoticePaid').hidden, false);
+        assert.match(html, /请勿重复下单或付款/);
+        tests++;
+    }
+    {
+        const {c,run,get} = setup();
+        run('rememberOrder({id:1,access_token:"fixture-token"})');
+        const order = {id:1,order_type:'gift_card',paid:true,review_required:true,gift_notice:'状态待核对',
+                       fail_reason:'状态待核对',status_text:'已付款，待核对',sell_price:11};
+        c.fetch = async () => ({ok:true,json:async()=>({code:0,data:order})});
+        await run('recheckOrder({id:1,order_type:"gift_card"})');
+        assert.equal(get('giftNoticeMessage').textContent, '状态待核对');
+        get('giftNotice').close();
+        await run('loadOrders()');
+        assert.equal(get('giftNotice').open, false);
+        const row = get('orderList').children[0];
+        assert.ok(!row.children.some(n=>n.textContent==='查看付款码' || n.textContent==='重新检查付款'));
+        row.children.find(n=>n.textContent==='查看下单提示').onclick();
+        assert.equal(get('giftNotice').open, true);
+        assert.equal(get('giftNoticePaid').hidden, false);
+        tests++;
+    }
+    {
+        const {run,get} = setup();
+        run('loadOrders=()=>{}; showPayDialog({id:1,paid:true,gift_notice:"原订单待核对"},"giftcard")');
+        assert.equal(get('giftNoticeMessage').textContent, '原订单待核对');
+        assert.equal(get('giftNoticePaid').hidden, false);
+        assert.ok(!run('window.payContext'));
+        tests++;
+    }
+    {
+        const {run,get} = setup();
+        assert.equal(run('showGiftCheckoutError({code:409,msg:"付款单已关联其他订单"})'), false);
+        assert.ok(!get('giftNotice').open);
         tests++;
     }
     console.log(`PASS frontend_tests=${tests}`);

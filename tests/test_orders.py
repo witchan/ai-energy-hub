@@ -308,7 +308,7 @@ class OrderTest(unittest.TestCase):
     def test_credential_material_not_stored_in_new_database(self):
         detail = {"id": 9, "name": "fixture", "amounts": [10], "brand_levels": {"level_2": {}}, "display_buy_rate": 1, "service_fee_rmb": 0}
         recharge = {"code": 0, "data": {"id": 55, "pay_data": {"qr_code": "https://example.invalid/pay"}}}
-        with patch.object(server, "get_product_detail", return_value=detail), patch.object(server, "create_recharge", return_value=recharge):
+        with patch.object(server, "get_product_detail", return_value=detail), patch.object(server, "ensure_gift_available"), patch.object(server, "create_recharge", return_value=recharge):
             result = server.create_local_order({"product_id": 9, "amount": 10, "account": "a@example.invalid", "password": "fixture-private-password"})
         self.assertEqual(result["sell_price"], 11)
         order = server.read_order(result["id"])

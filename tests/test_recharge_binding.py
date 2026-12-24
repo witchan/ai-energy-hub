@@ -34,6 +34,7 @@ def process_create(source, database_file, barrier, queue, ai):
     module.DB_FILE = database_file
     module.PROFIT = module.AI_PROFIT = 3
     module.get_product_detail = lambda pid: DETAIL
+    module.ensure_gift_available = lambda: None
     module.get_ai_plans = lambda: PLANS
     module.payment_qr = lambda payload: "fixture-qr"
     def recharge(amount):
@@ -60,6 +61,7 @@ class RechargeBindingTest(unittest.TestCase):
             self.stack.enter_context(patch.object(server, name, value))
         self.network = self.stack.enter_context(patch.object(server.urllib.request, "urlopen", side_effect=AssertionError("external request blocked")))
         self.stack.enter_context(patch.object(server, "get_product_detail", return_value=DETAIL))
+        self.stack.enter_context(patch.object(server, "ensure_gift_available"))
         self.stack.enter_context(patch.object(server, "get_ai_plans", return_value=PLANS))
         self.stack.enter_context(patch.object(server, "payment_qr", return_value="fixture-qr"))
         self.recharge = self.stack.enter_context(patch.object(server, "create_recharge", return_value=recharge_result()))
